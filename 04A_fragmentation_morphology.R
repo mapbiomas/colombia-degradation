@@ -2,19 +2,21 @@
 # =============================================================
 # Nombre: 04A_fragmentation_morphology.R
 # Descripción: Calcula la morfología espacial (MSPA) de parches de
-#              vegetación nativa usando GRASS GIS. Docker-ready.
-#              Procesa por región para controlar el uso de disco.
+#              vegetación nativa usando GRASS GIS.
+#              Versión "país completo": una location de GRASS por año con
+#              el raster nacional completo, sin recorte por región.
 #
-#   Un año / varios:
-#     Rscript 04A_fragmentation_morphology.R 30471 1985 1986
-#   GNU parallel:
-#     parallel -j 4 Rscript 04A_fragmentation_morphology.R 30471 ::: $(seq 1985 2024)
+#   Un año:
+#     Rscript 04A_fragmentation_morphology.R 1985
+#   Varios años (secuencial, en el mismo proceso R):
+#     Rscript 04A_fragmentation_morphology.R 1985 1986 1987
+#   Paralelo por año:
+#     parallel -j 4 Rscript 04A_fragmentation_morphology.R ::: $(seq 1985 2025)
 #
 # Entradas:
-#   ./gis/region_vector_buffer.geojson   (vector de regiones)
 #   ./tif/nativeMask-classification_YYYY.tif  (descargado de GCS si falta)
 # Salidas:
-#   ./results/04A/morphology_YYYY_RRRR.tif
+#   ./results/04A/morphology_YYYY.tif   (sin sufijo de región — país completo)
 #     0 = Sin vegetación nativa (fondo)
 #     1 = Núcleo       — interior del parche, lejos del borde
 #     2 = Borde        — píxeles en el margen del parche nativo
@@ -24,10 +26,12 @@
 #     6 = Perforación  — borde interno alrededor de un hueco dentro del parche
 #
 # Porta lsm_aux_fill_hole y lsm_aux_grow directamente en R — sin depender
-# del paquete lsmetrics de GitHub
+# del paquete lsmetrics de GitHub (igual que 04A_fragmentation_morphology.R)
+#
+# Autor original: dhemerson.costa@ipam.org.br (04a_fragmentation_morphology.R)
+# Adaptación Colombia: mapbiomas-colombia
+# Fecha: 2026-08
 # =============================================================
-
-region_id_default <- 30471   # <-- cambiar aquí para correr otra región
 
 years_list <- c(
   1985
@@ -36,33 +40,30 @@ years_list <- c(
   # 2000,2001,2002,2003,2004,2005,2006,
   # 2007,2008,2009,2010,2011,2012,2013,
   # 2014,2015,2016,2017,2018,2019,2020,
-  # 2021,2022,2023,2024
+  # 2021,2022,2023,2024,2025
 )
 
-args      <- commandArgs(trailingOnly = TRUE)
-region_id <- if (length(args) > 0) args[1] else as.character(region_id_default)
-years     <- if (length(args) > 1) args[-1] else as.character(years_list)
+args  <- commandArgs(trailingOnly = TRUE)
+years <- if (length(args) > 0) args else as.character(years_list)
 
 suppressPackageStartupMessages({
   library(rgrass)
-  library(sf)
   library(terra)
 })
 
 # ---- GCS ----
 bucket_name       <- "mbcolombia-degradacion"
 gcs_input_prefix  <- "AUXILIARES/DEGRADACION/COL_3/temp"
-gcs_output_prefix <- paste0("AUXILIARES/DEGRADACION/COL_3/results_04A/", region_id)
+gcs_output_prefix <- "AUXILIARES/DEGRADACION/COL_3/results_04A/COUNTRY"
 gcs_key_file      <- "key.json"
 upload_to_gcs     <- TRUE
-cleanup_grassdata  <- TRUE
+cleanup_grassdata <- TRUE
 
 # ---- Dirs ----
 tif_dir     <- "./tif"
 results_dir <- "./results/04A"
 gisDbase    <- "./grassdata"
 log_dir     <- "./logs"
-gis_dir     <- "./gis"
 for (d in c(tif_dir, results_dir, gisDbase, log_dir))
   dir.create(d, showWarnings = FALSE, recursive = TRUE)
 
@@ -81,18 +82,6 @@ if (file.exists(gcs_key_file)) {
   suppressPackageStartupMessages(library(googleCloudStorageR))
   googleCloudStorageR::gcs_auth(gcs_key_file)
 }
-
-# ---- Cargar región ----
-geojson_path <- file.path(gis_dir, "region_vector_buffer.geojson")
-if (!file.exists(geojson_path))
-  stop("No se encontró el GeoJSON de regiones: ", geojson_path)
-regions_sf <- sf::st_read(geojson_path, quiet = TRUE)
-region_sf  <- regions_sf[regions_sf$id_regionC == as.integer(region_id), ]
-if (nrow(region_sf) == 0)
-  stop("No se encontró id_regionC=", region_id, " en ", geojson_path)
-cat("Región:", region_id,
-    "| bioma:", unique(region_sf$bioma),
-    "| features:", nrow(region_sf), "\n")
 
 # =============================================================
 # Puerto de lsm_aux_fill_hole (lsmetrics::lsm_aux_fill_hole)
@@ -269,11 +258,11 @@ download_input_if_missing <- function(year) {
 }
 
 # =============================================================
-# process_year — corre el pipeline MSPA completo para un año/región
+# process_year — corre el pipeline MSPA completo para el país entero
 # =============================================================
-process_year <- function(year, region_id, region_sf) {
+process_year <- function(year) {
 
-  log_file <- file.path(log_dir, paste0(region_id, "_", year, "_morphology.log"))
+  log_file <- file.path(log_dir, paste0(year, "_morphology_country.log"))
 
   log_message <- function(msg) {
     line <- paste0("[", format(Sys.time(), "%Y-%m-%d %H:%M:%S", tz = "America/Bogota"), "] ", msg, "\n")
@@ -299,53 +288,28 @@ process_year <- function(year, region_id, region_sf) {
     result
   }
 
-  log_message(paste("===== Procesando morfología región", region_id, "año", year, "====="))
+  log_message(paste("===== Procesando morfología país completo — año", year, "====="))
   year_t0       <- Sys.time()
-  location_name <- paste0("COL3_MORPH_", region_id, "_", year)
+  location_name <- paste0("COL3_MORPH_COUNTRY_", year)
   location_path <- file.path(gisDbase, location_name)
-  input_clipped <- NULL
 
   on.exit({
-    if (!is.null(input_clipped) && file.exists(input_clipped))
-      file.remove(input_clipped)
     if (cleanup_grassdata && dir.exists(location_path)) {
       unlink(location_path, recursive = TRUE)
       log_message(paste0("Limpieza: borrado ", location_path))
     }
     dt <- round(as.numeric(difftime(Sys.time(), year_t0, units = "secs")), 1)
-    log_message(paste0("===== Región ", region_id, " Año ", year, " total: ", dt,
+    log_message(paste0("===== País completo — Año ", year, " total: ", dt,
                         "s (", round(dt / 60, 1), " min) ====="))
   })
 
-  output_file <- file.path(results_dir,
-                           paste0("morphology_", year, "_", region_id, ".tif"))
+  output_file <- file.path(results_dir, paste0("morphology_", year, ".tif"))
 
   if (file.exists(output_file)) {
     log_message("Output ya existe localmente. Saltando cómputo GRASS.")
   } else {
 
     input_raster <- download_input_if_missing(year)
-
-    # ------ Paso 0 — RECORTAR_RASTER ------
-    # Recorta el TIF completo de Colombia al bbox de la región antes de
-    # importar en GRASS, para que nunca se escriban los ~3.6 GB nacionales.
-    input_clipped <- tempfile(fileext = ".tif")
-    log_step("RECORTAR_RASTER", {
-      region_pr <- sf::st_transform(region_sf,
-                                    crs = terra::crs(terra::rast(input_raster)))
-      bbox <- sf::st_bbox(region_pr)
-      ret  <- system2("gdal_translate",
-                      args   = c("-projwin",
-                                 bbox["xmin"], bbox["ymax"],
-                                 bbox["xmax"], bbox["ymin"],
-                                 shQuote(input_raster),
-                                 shQuote(input_clipped)),
-                      stdout = TRUE, stderr = TRUE)
-      if (!file.exists(input_clipped))
-        stop("Falló gdal_translate: ", paste(ret, collapse = "\n"))
-      size_mb <- round(file.info(input_clipped)$size / 1024^2, 1)
-      log_message(paste0("  Recortado: ", size_mb, " MB → ", input_clipped))
-    })
 
     base     <- paste0("nativeMask_", year)
     r_null   <- paste0(base, "_morphological_segmentation_null")
@@ -372,11 +336,12 @@ process_year <- function(year, region_id, region_sf) {
     r_final  <- paste0(base, "_morphological_segmentation")
 
     # ------ Paso 1 — CREAR_LOCATION ------
+    # Sin recorte: usa el raster nacional completo tal cual (~3.6 GB).
     log_step("CREAR_LOCATION", {
       if (!dir.exists(location_path)) {
         cmd <- sprintf("%s -c %s %s -e",
                        shQuote(grass_exec),
-                       shQuote(input_clipped),
+                       shQuote(input_raster),
                        shQuote(location_path))
         if (system(cmd) != 0) stop("Falló la creación de la GRASS location")
       }
@@ -393,7 +358,7 @@ process_year <- function(year, region_id, region_sf) {
     log_step("IMPORTAR_RASTER", {
       if (!grass_has_raster(base))
         execGRASS("r.in.gdal", flags = c("overwrite", "o"),
-                  parameters = list(input = input_clipped, output = base))
+                  parameters = list(input = input_raster, output = base))
     })
 
     # ------ Paso 4 — DEFINIR_REGION ------
@@ -401,23 +366,8 @@ process_year <- function(year, region_id, region_sf) {
       execGRASS("g.region", parameters = list(raster = base, align = base))
     })
 
-    # ------ Paso 5 — APLICAR_MASCARA ------
-    # Importar el polígono de la región como vector y aplicar r.mask,
-    # para que todos los pasos solo procesen dentro del límite regional.
-    log_step("APLICAR_MASCARA", {
-      proj_wkt    <- execGRASS("g.proj", flags = c("w"), intern = TRUE)
-      region_proj <- sf::st_transform(region_sf,
-                                      crs = sf::st_crs(paste(proj_wkt, collapse = "\n")))
-      region_tmp  <- tempfile(fileext = ".gpkg")
-      sf::st_write(region_proj, region_tmp, quiet = TRUE)
-      execGRASS("v.in.ogr", flags = c("overwrite", "quiet"),
-                parameters = list(input = region_tmp, output = "region_mask"))
-      file.remove(region_tmp)
-      execGRASS("r.mask", flags = c("overwrite"),
-                parameters = list(vector = "region_mask"))
-    })
 
-    # ------ Paso 6 — MORPH_NULL (nativo=1, resto=null) ------
+    # ------ Paso 5 — MORPH_NULL (nativo=1, resto=null) ------
     log_step("MORPH_NULL", {
       if (!grass_has_raster(r_null))
         execGRASS("r.mapcalc", flags = c("overwrite", "quiet"),
@@ -425,7 +375,7 @@ process_year <- function(year, region_id, region_sf) {
                     paste0(r_null, " = if(", base, " == 1, 1, null())")))
     })
 
-    # ------ Paso 7 — MORPH_BINARY ------
+    # ------ Paso 6 — MORPH_BINARY ------
     log_step("MORPH_BINARY", {
       if (!grass_has_raster(r_bin))
         execGRASS("r.mapcalc", flags = c("overwrite", "quiet"),
@@ -433,14 +383,14 @@ process_year <- function(year, region_id, region_sf) {
                     paste0(r_bin, " = ", base)))
     })
 
-    # ------ Paso 8 — MORPH_CLUMP (ID único por parche) ------
+    # ------ Paso 7 — MORPH_CLUMP (ID único por parche) ------
     log_step("MORPH_CLUMP", {
       if (!grass_has_raster(r_id))
         execGRASS("r.clump", flags = c("d", "quiet", "overwrite"),
                   parameters = list(input = r_null, output = r_id))
     })
 
-    # ------ Paso 9 — MORPH_MATRIX (invertir: nativo=0, fondo=1) ------
+    # ------ Paso 8 — MORPH_MATRIX (invertir: nativo=0, fondo=1) ------
     log_step("MORPH_MATRIX", {
       if (!grass_has_raster(r_matrix))
         execGRASS("r.mapcalc", flags = c("overwrite", "quiet"),
@@ -448,7 +398,7 @@ process_year <- function(year, region_id, region_sf) {
                     paste0(r_matrix, " = if(", r_bin, " == 1, 0, 1)")))
     })
 
-    # ------ Paso 10 — MORPH_CORE (erosión: mínimo en vecindad 3x3) ------
+    # ------ Paso 9 — MORPH_CORE (erosión: mínimo en vecindad 3x3) ------
     log_step("MORPH_CORE", {
       if (!grass_has_raster(r_core))
         execGRASS("r.neighbors", flags = c("overwrite", "quiet"),
@@ -456,7 +406,7 @@ process_year <- function(year, region_id, region_sf) {
                   size = 3, method = "min")
     })
 
-    # ------ Paso 11 — MORPH_STEPPING_STONE ------
+    # ------ Paso 10 — MORPH_STEPPING_STONE ------
     log_step("MORPH_STEPPING_STONE", {
       if (!grass_has_raster(r_step)) {
         execGRASS("r.stats.zonal", flags = c("overwrite", "quiet"),
@@ -474,7 +424,7 @@ process_year <- function(year, region_id, region_sf) {
       }
     })
 
-    # ------ Paso 12 — MORPH_EDGE (usa aux_fill_hole) ------
+    # ------ Paso 11 — MORPH_EDGE (usa aux_fill_hole) ------
     log_step("MORPH_EDGE", {
       if (!(grass_has_raster(r_edge) && grass_has_raster(r_patchb))) {
         log_message("  aux_fill_hole en curso (puede tardar varios minutos)...")
@@ -499,7 +449,7 @@ process_year <- function(year, region_id, region_sf) {
       }
     })
 
-    # ------ Paso 13 — MORPH_BCP ------
+    # ------ Paso 12 — MORPH_BCP ------
     log_step("MORPH_BCP", {
       if (!grass_has_raster(r_bcp))
         execGRASS("r.mapcalc", flags = c("overwrite", "quiet"),
@@ -507,7 +457,7 @@ process_year <- function(year, region_id, region_sf) {
                     paste0(r_bcp, " = ", base, " - ", r_patchb, " - ", r_step)))
     })
 
-    # ------ Paso 14 — MORPH_BC_BINARY ------
+    # ------ Paso 13 — MORPH_BC_BINARY ------
     log_step("MORPH_BC_BINARY", {
       if (!grass_has_raster(r_bcb))
         execGRASS("r.mapcalc", flags = c("overwrite", "quiet"),
@@ -515,7 +465,7 @@ process_year <- function(year, region_id, region_sf) {
                     paste0(r_bcb, " = if(", r_bcp, " == 1, 1, 0)")))
     })
 
-    # ------ Paso 15 — MORPH_BC_NULL ------
+    # ------ Paso 14 — MORPH_BC_NULL ------
     log_step("MORPH_BC_NULL", {
       if (!grass_has_raster(r_bcn))
         execGRASS("r.mapcalc", flags = c("overwrite", "quiet"),
@@ -523,14 +473,14 @@ process_year <- function(year, region_id, region_sf) {
                     paste0(r_bcn, " = if(", r_bcb, " == 1, 1, null())")))
     })
 
-    # ------ Paso 16 — MORPH_BC_CLUMP ------
+    # ------ Paso 15 — MORPH_BC_CLUMP ------
     log_step("MORPH_BC_CLUMP", {
       if (!grass_has_raster(r_bcid))
         execGRASS("r.clump", flags = c("d", "quiet", "overwrite"),
                   parameters = list(input = r_bcn, output = r_bcid))
     })
 
-    # ------ Paso 17 — MORPH_BC_GROW (aux_grow / r.grow.distance) ------
+    # ------ Paso 16 — MORPH_BC_GROW (aux_grow / r.grow.distance) ------
     log_step("MORPH_BC_GROW", {
       if (!grass_has_raster(r_bcid_d)) {
         log_message("  aux_grow/r.grow.distance en curso (puede tardar varios minutos)...")
@@ -544,7 +494,7 @@ process_year <- function(year, region_id, region_sf) {
       }
     })
 
-    # ------ Paso 18 — MORPH_PATCH_NULL ------
+    # ------ Paso 17 — MORPH_PATCH_NULL ------
     log_step("MORPH_PATCH_NULL", {
       if (!grass_has_raster(r_patchn))
         execGRASS("r.mapcalc", flags = c("overwrite", "quiet"),
@@ -552,14 +502,14 @@ process_year <- function(year, region_id, region_sf) {
                     paste0(r_patchn, " = if(", r_patchb, " == 1, 1, null())")))
     })
 
-    # ------ Paso 19 — MORPH_PATCH_CLUMP ------
+    # ------ Paso 18 — MORPH_PATCH_CLUMP ------
     log_step("MORPH_PATCH_CLUMP", {
       if (!grass_has_raster(r_patchi))
         execGRASS("r.clump", flags = c("d", "quiet", "overwrite"),
                   parameters = list(input = r_patchn, output = r_patchi))
     })
 
-    # ------ Paso 20 — MORPH_BC_ZONAL ------
+    # ------ Paso 19 — MORPH_BC_ZONAL ------
     log_step("MORPH_BC_ZONAL", {
       if (!grass_has_raster(r_bcid_c))
         execGRASS("r.stats.zonal", flags = c("c", "overwrite", "quiet"),
@@ -567,7 +517,7 @@ process_year <- function(year, region_id, region_sf) {
                                     method = "range", output = r_bcid_c))
     })
 
-    # ------ Paso 21 — MORPH_BC_ADJ ------
+    # ------ Paso 20 — MORPH_BC_ADJ ------
     log_step("MORPH_BC_ADJ", {
       if (!grass_has_raster(r_bcid_a))
         execGRASS("r.mapcalc", flags = c("overwrite", "quiet"),
@@ -575,7 +525,7 @@ process_year <- function(year, region_id, region_sf) {
                     paste0(r_bcid_a, " = ", r_bcid_c, " * ", r_bcn)))
     })
 
-    # ------ Paso 22 — MORPH_PERFORATION ------
+    # ------ Paso 21 — MORPH_PERFORATION ------
     log_step("MORPH_PERFORATION", {
       if (!grass_has_raster(r_perf)) {
         execGRASS("r.mapcalc", flags = c("overwrite", "quiet"),
@@ -599,7 +549,7 @@ process_year <- function(year, region_id, region_sf) {
       }
     })
 
-    # ------ Paso 23 — MORPH_CORRIDOR ------
+    # ------ Paso 22 — MORPH_CORRIDOR ------
     log_step("MORPH_CORRIDOR", {
       if (!grass_has_raster(r_corr)) {
         execGRASS("r.mapcalc", flags = c("overwrite", "quiet"),
@@ -611,7 +561,7 @@ process_year <- function(year, region_id, region_sf) {
       }
     })
 
-    # ------ Paso 24 — MORPH_BRANCH ------
+    # ------ Paso 23 — MORPH_BRANCH ------
     log_step("MORPH_BRANCH", {
       if (!grass_has_raster(r_branch)) {
         execGRASS("r.mapcalc", flags = c("overwrite", "quiet"),
@@ -623,7 +573,7 @@ process_year <- function(year, region_id, region_sf) {
       }
     })
 
-    # ------ Paso 25 — MORPH_FINAL ------
+    # ------ Paso 24 — MORPH_FINAL ------
     log_step("MORPH_FINAL", {
       if (!grass_has_raster(r_final))
         execGRASS("r.mapcalc", flags = c("overwrite", "quiet"),
@@ -638,7 +588,7 @@ process_year <- function(year, region_id, region_sf) {
                   )))
     })
 
-    # ------ Paso 26 — EXPORTAR ------
+    # ------ Paso 25 — EXPORTAR ------
     log_step("EXPORTAR", {
       execGRASS("r.out.gdal", flags = c("overwrite", "c"),
                 parameters = list(input     = r_final,
@@ -673,10 +623,10 @@ process_year <- function(year, region_id, region_sf) {
     })
   }
 
-  log_message(paste("===== Región", region_id, "Año", year, "finalizado con ÉXITO ====="))
+  log_message(paste("===== País completo — Año", year, "finalizado con ÉXITO ====="))
 }
 
 # ---- Main ----
 for (year in years) {
-  process_year(year, region_id, region_sf)
+  process_year(year)
 }

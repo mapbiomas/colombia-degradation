@@ -5,14 +5,14 @@
  *              uno por tipo de dato. Cada banda corresponde a un año.
  *
  * Entradas (GEE — ingestadas por 03B):
- *   DEGRADACION/.../BETA/PROCESS/03_patch-id/       → fragment_id_YYYY
- *   DEGRADACION/.../BETA/PROCESS/03_patch-size-all/ → fragment_area_YYYY
+ *   DEGRADACION/.../BETA/PROCESS/03_patch-id_col4/  → fragment_id_YYYY
+ *   DEGRADACION/.../BETA/PROCESS/03_patch-size_col4/ → fragment_area_YYYY
  *
  * Salidas (GEE):
  *   DEGRADACION/.../BETA/PROCESS/degradation_patch_id_col{N}_v{V}
- *     → ee.Image multi-banda: id_1985 … id_2024 (int32)
+ *     → ee.Image multi-banda: id_1985 … id_2025 (int32)
  *   DEGRADACION/.../BETA/PROCESS/degradation_patch_size_col{N}_v{V}
- *     → ee.Image multi-banda: size_1985 … size_2024 (int32, hectáreas)
+ *     → ee.Image multi-banda: size_1985 … size_2025 (int32, hectáreas)
  *
  * Autor original: dhemerson.costa@ipam.org.br
  * Adaptación Colombia: mapbiomas-colombia
@@ -24,7 +24,7 @@
 // ============================================================
 
 var collectionId = 1;
-var version      = 1;
+var version      = 2;
 
 // ============================================================
 // CARGA DE COLECCIONES
@@ -34,19 +34,19 @@ var paths_directory = require('users/kahuertas/mapbiomas-colombia:mapbiomas-colo
 var paths_functions = require('users/kahuertas/mapbiomas-colombia:mapbiomas-colombia/collection-4/modules/CollectionFunctions.js');
 var palette_lulc    = require('users/kahuertas/mapbiomas-colombia:mapbiomas-colombia/collection-4/modules/Palettes.js').get('colombiaCol4');
 
-var classificationCol3 = ee.Image(paths_directory.integrate_col3);
+var classificationCol4 = ee.Image('projects/mapbiomas-colombia/assets/LULC/COLECCION4/INTEGRACION/COLOMBIA-1');
 var mosaics            = paths_functions.getMosaic();
 
-var native_mask = ee.ImageCollection(
-  'projects/mapbiomas-colombia/assets/DEGRADACION/COLECCION1/BETA/PROCESS/02_native_mask'
-).mosaic();
+var native_mask = ee.Image(
+  'projects/mapbiomas-colombia/assets/DEGRADACION/COLECCION1/BETA/nativeMask_col1_v1'
+);
 
 var patchID = ee.ImageCollection(
-  'projects/mapbiomas-colombia/assets/DEGRADACION/COLECCION1/BETA/PROCESS/03_patch-id'
+  'projects/mapbiomas-colombia/assets/DEGRADACION/COLECCION1/BETA/PROCESS/03_patch-id_col4'
 ).toBands();
 
 var patchSize = ee.ImageCollection(
-  'projects/mapbiomas-colombia/assets/DEGRADACION/COLECCION1/BETA/PROCESS/03_patch-size-all'
+  'projects/mapbiomas-colombia/assets/DEGRADACION/COLECCION1/BETA/PROCESS/03_patch-size_col4'
 ).toBands();
 
 print('patchID   — bandas disponibles:', patchID.bandNames());
@@ -62,7 +62,7 @@ var years_list = [
   2000, 2001, 2002, 2003, 2004, 2005, 2006,
   2007, 2008, 2009, 2010, 2011, 2012, 2013,
   2014, 2015, 2016, 2017, 2018, 2019, 2020,
-  2021, 2022, 2023, 2024
+  2021, 2022, 2023, 2024, 2025
 ];
 
 // ============================================================
@@ -151,7 +151,7 @@ function updateMap(yearStr) {
 
   // Integrado (clasificación de cobertura)
   Map.addLayer(
-    classificationCol3.select(classBand),
+    classificationCol4.select(classBand),
     { min: 0, max: palette_lulc.length - 1, palette: palette_lulc },
     'Integrado ' + yearStr,
     false
@@ -198,7 +198,7 @@ patchSize_classes.forEach(function(cls) {
 
 // -- Dropdown de año --
 var availableYears = [];
-for (var y = 1985; y <= 2024; y++) availableYears.push(y.toString());
+for (var y = 1985; y <= 2025; y++) availableYears.push(y.toString());
 
 var selectYear = ui.Select({
   items:       availableYears,

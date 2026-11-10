@@ -27,7 +27,7 @@
 // ============================================================
 
 var collectionId = 1;
-var version       = 1;
+var version       = 2;
 
 var PROCESS_ROOT = 'projects/mapbiomas-colombia/assets/DEGRADACION/COLECCION1/BETA/PROCESS/';
 
@@ -37,7 +37,7 @@ var years_list = [
   2000, 2001, 2002, 2003, 2004, 2005, 2006,
   2007, 2008, 2009, 2010, 2011, 2012, 2013,
   2014, 2015, 2016, 2017, 2018, 2019, 2020,
-  2021, 2022, 2023, 2024
+  2021, 2022, 2023, 2024, 2025
 ];
 
 // ============================================================
@@ -62,10 +62,7 @@ years_list.forEach(function (year_j) {
 
   var natural_ano = naturalMask100m.select('natural_' + year_j);
 
-  // selfMask(): connectedPixelCount solo tiene sentido sobre los píxeles
-  // nativos (1); el fondo (0) queda sin dato y no participa del conteo.
-  // eightConnected=true: dos píxeles que solo se tocan por una esquina
-  // cuentan como el mismo parche (igual criterio que r.clump -d en 03A/04A).
+  // Solo píxeles nativos; conectividad de 8 vecinos (igual que r.clump -d en 03A/04A)
   var con_ano = natural_ano.selfMask()
     .connectedPixelCount(1024, true)
     .reproject('EPSG:4326', null, 100);

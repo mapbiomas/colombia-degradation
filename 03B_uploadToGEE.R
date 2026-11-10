@@ -5,18 +5,14 @@
 #              ImageCollections separadas. Omite archivos ya existentes en
 #              GCS o en GEE (idempotente).
 #
-#              Fusiona 03B_patchID_uploadToGEE.R + 03B_patchSize_uploadToGEE.R
-#              en un solo script — misma lógica exacta para cada dataset,
-#              sólo cambia el patrón de archivo / ruta GCS / colección GEE.
-#
 # Entradas:
 #   ./results/fragment_id_YYYY.tif    (de 03A)
 #   ./results/fragment_area_YYYY.tif  (de 03A)
 # Salidas (GEE):
 #   projects/mapbiomas-colombia/assets/DEGRADACION/COLECCION1/
-#     BETA/PROCESS/03_patch-id/fragment_id_YYYY
+#     BETA/PROCESS/03_patch-id_col4/fragment_id_YYYY
 #   projects/mapbiomas-colombia/assets/DEGRADACION/COLECCION1/
-#     BETA/PROCESS/03_patch-size-all/fragment_area_YYYY
+#     BETA/PROCESS/03_patch-size_col4/fragment_area_YYYY
 #
 # Requisitos:
 #   - R packages: rgee, jsonlite, googleCloudStorageR
@@ -37,16 +33,13 @@ library(googleCloudStorageR)
 # -------------------------------------------------------------
 # INICIALIZAR GEE + GCS
 # -------------------------------------------------------------
-# Si hay service account key (Docker / no interactivo), se registra como
-# usuario rgee vía ee_utils_sak_copy() para evitar el flujo OAuth de
-# navegador, que en un contenedor no tiene cómo completarse. Sin key.json
-# (uso local normal) se mantiene el flujo interactivo de siempre.
+# Con key.json se inicializa EE y GCS con la service account (sin OAuth
+# interactivo). Sin key.json se usa el flujo interactivo de rgee.
 
 gcs_key_file <- "key.json"
 
 if (file.exists(gcs_key_file)) {
-  # En Docker no hay flujo OAuth interactivo. Se inicializa EE directamente vía
-  # el API Python (ee ya está importado por library(rgee)) con ServiceAccount.
+  # EE se inicializa con el API Python (ee ya está importado por library(rgee)).
   key_info    <- jsonlite::fromJSON(gcs_key_file)
   credentials <- ee$ServiceAccountCredentials(
     email    = key_info$client_email,
@@ -54,9 +47,7 @@ if (file.exists(gcs_key_file)) {
   )
   ee$Initialize(credentials = credentials, project = "mapbiomas-colombia")
 
-  # Autentica GCS con la misma service account. En Docker esto lo cubría
-  # `gcloud auth activate-service-account` en entrypoint.sh — fuera de
-  # Docker no hay ese paso previo, así que se hace aquí directamente.
+  # GCS con la misma service account
   gcs_auth(json_file = gcs_key_file)
 } else {
   ee_Initialize(project = "mapbiomas-colombia")
@@ -85,24 +76,10 @@ if (length(upload_outputs) == 0 || !all(upload_outputs %in% c("id", "area"))) {
 }
 
 # ---- Años a subir ----
-# Sólo se suben los años de esta lista — comenta/descomenta los que quieras.
-# Si un archivo esperado no existe en ./results/, se omite con un aviso.
-years_list <- c(
-  # 1985,
-  # 1986,1987,1988,1989,1990,1991,1992,1993,1994,1995,
-  # 1996,1997,1998,1999,
-  # 2000
-  2001,2002,2003,2004,2005,2006,
-  2007,2008,2009,2010,2011,2012,2013,
-  2014,2015,2016,2017,2018,2019,2020,
-  2021,2022,2023
-  # ,2024
-)
+# Si un archivo no existe en ./results/, se omite con un aviso.
+years_list <- 1985:2025
 
-# Prefijo GCS combinado (fragment_id y fragment_area juntos), igual a como
-# 03A_fragmentation_id_size.R sube y como 03B_uploadToGEE_grasspython.ipynb
-# (versión Python) ya lee desde .../COL_3/results — se usa results_03A para
-# no mezclar con esos outputs.
+# Prefijo GCS donde 03A sube fragment_id y fragment_area
 gcs_prefix <- "AUXILIARES/DEGRADACION/COL_3/results_03A"
 
 datasets <- list(
@@ -112,7 +89,7 @@ datasets <- list(
     prefix        = gcs_prefix,
     collection_id = paste0(
       "projects/mapbiomas-colombia/assets/DEGRADACION/",
-      "COLECCION1/BETA/PROCESS/03_patch-id"
+      "COLECCION1/BETA/PROCESS/03_patch-id_col4"
     )
   ),
   list(
@@ -121,13 +98,13 @@ datasets <- list(
     prefix        = gcs_prefix,
     collection_id = paste0(
       "projects/mapbiomas-colombia/assets/DEGRADACION/",
-      "COLECCION1/BETA/PROCESS/03_patch-size-all"
+      "COLECCION1/BETA/PROCESS/03_patch-size_col4"
     )
   )
 )
 
 # -------------------------------------------------------------
-# FUNCIONES AUXILIARES (idénticas a las de los scripts originales)
+# FUNCIONES AUXILIARES
 # -------------------------------------------------------------
 
 asset_from_path <- function(ic_id, tif) {
@@ -147,9 +124,7 @@ gcs_uri_from_tif <- function(tif, prefix) {
   paste0("gs://", bucket_name, "/", prefix, "/", basename(tif))
 }
 
-# Reemplaza al CLI de gcloud por llamadas nativas de googleCloudStorageR —
-# evita depender de que `gcloud` esté instalado y en PATH (bloqueante para
-# quienes corren el script fuera de Docker sin el SDK instalado).
+# GCS vía googleCloudStorageR (no requiere gcloud en el PATH)
 gcs_bucket_and_object <- function(gcs_uri) {
   parts <- sub("^gs://", "", gcs_uri)
   list(bucket = sub("/.*", "", parts), object = sub("^[^/]+/", "", parts))
@@ -210,6 +185,12 @@ upload_dataset <- function(pattern_name, prefix, collection_id, years) {
   }
   cat("Archivos encontrados:", length(tifs), "\n")
 
+  # Crear la ImageCollection destino si no existe
+  if (!asset_exists(collection_id)) {
+    cat("Creando colección:", collection_id, "\n")
+    ee$data$createAsset(list(type = "IMAGE_COLLECTION"), collection_id)
+  }
+
   # ---- Subir a GCS y generar manifests ----
   manifest_paths <- c()
 
@@ -252,7 +233,9 @@ upload_dataset <- function(pattern_name, prefix, collection_id, years) {
     for (manifest in chunks[[i]]) {
       ee_sa_flag <- if (file.exists(gcs_key_file)) paste0("--service_account_file=", normalizePath(gcs_key_file)) else ""
       cmd <- paste("earthengine", ee_sa_flag, "upload image --manifest", shQuote(manifest))
-      system(paste(cmd, "&"))
+      # Sin "&": en segundo plano R termina antes de que se registren todas
+      # las tareas.
+      system(cmd)
     }
     Sys.sleep(10)  # Pausa para evitar throttling de la API de GEE
   }

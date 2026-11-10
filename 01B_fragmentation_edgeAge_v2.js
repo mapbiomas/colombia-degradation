@@ -8,6 +8,7 @@
  *
  * Entradas (GEE):
  *   DEGRADACION/.../BETA/PROCESS/01_edge_area (de 01A)
+ *   (filtrado por collection_id y version_in)
  *
  * Salidas (GEE):
  *   DEGRADACION/.../BETA/PROCESS/01_edge_age/EDGE-AGE-RRRR-YYYY-V
@@ -25,9 +26,9 @@
 
 var params = {
   region: 30471, // Ejemplo: Amazonia (1), Andes (2), etc., usando el id_regionC
-  version_in: 1,
-  version_out: 1,
-  collectionId: 3
+  version_in: 2,  // versión de 01A
+  version_out: 2,
+  collectionId: 1
 };
 
 // Años a procesar
@@ -62,7 +63,8 @@ Map.addLayer(region_filter, {}, 'Region ' + String(regionSelect));
 // Cargar la colección de áreas de borde y binarizar (1 = borde, 0 = no borde)
 // Se filtra por versión y por el territorio (región) generado en el paso 01A
 var edge_i_bin = ee.ImageCollection('projects/mapbiomas-colombia/assets/DEGRADACION/COLECCION1/BETA/PROCESS/01_edge_area')
-  .filter(ee.Filter.eq('version', params.version_in)) 
+  .filter(ee.Filter.eq('collection_id', params.collectionId))
+  .filter(ee.Filter.eq('version', params.version_in))
   .filter(ee.Filter.eq('territory', String(regionSelect))) // Filtrar por la región específica
   .map(function(image) {
     // Binarizar cada imagen (valores >= 1 se asignan a 1)
@@ -77,13 +79,11 @@ print('Años disponibles en la región ' + String(regionSelect) + ':', edge_i_bi
 //   CÁLCULO DE LA EDAD DEL BORDE (EDGE AGE)
 // ============================================================
 
-// Inicializar imagen vacía para almacenar las edades
 var ages_i = ee.Image([]);
 
-// Iterar sobre todos los años definidos
 years.forEach(function(year_j) {
 
-  // Primer año (2000): se toma directamente la imagen binaria
+  // Primer año: edad = borde binario
   if (year_j == 1985) {
     var edge_ij_bin = edge_i_bin
       .filter(ee.Filter.eq('year', year_j))
@@ -94,7 +94,6 @@ years.forEach(function(year_j) {
       .unmask(0);
 
   } else {
-    // Para años posteriores: acumular la edad del borde
     var edge_ij_bin = edge_i_bin
       .filter(ee.Filter.eq('year', year_j))
       .mosaic();
@@ -113,7 +112,6 @@ years.forEach(function(year_j) {
       .where(edge_ij_bin.eq(1).and(age_past.gte(1)), age_past.add(edge_ij_bin))
       .rename('edge_age_' + year_j);
 
-    // Añadir la banda calculada al stack
     ages_i = ages_i.addBands(age_ij);
   }
 
@@ -122,7 +120,6 @@ years.forEach(function(year_j) {
 // Aplicar máscara (ocultar valores nulos o cero)
 ages_i = ages_i.selfMask();
 
-// Visualización rápida
 print(ages_i);
 Map.addLayer(ages_i.select('edge_age_2024').clip(region_filter),
   {palette: ['green', 'yellow', 'red'], min: 1, max: 25},
@@ -135,7 +132,6 @@ Map.addLayer(ages_i.clip(region_filter), {}, 'Serie temporal de edad de borde', 
 
 years.forEach(function(year_i) {
   
-  // Seleccionar la imagen correspondiente al año
   var toExport = ages_i.select('edge_age_' + year_i)
     .rename('edge_age_' + year_i)
     .set('territory', String(regionSelect)) // Guardar el ID de la región
@@ -146,7 +142,6 @@ years.forEach(function(year_i) {
 
   var task_name = 'EDGE-AGE-' + String(regionSelect) + '-' + year_i + '-' + params.version_out;
 
-  // Exportar a un asset de GEE
   Export.image.toAsset({
     image: toExport.int8(),
     description: task_name,

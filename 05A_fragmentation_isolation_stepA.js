@@ -4,17 +4,12 @@
  *              máscara de vegetación nativa a la RESOLUCIÓN que necesita el
  *              resto de la cadena de aislamiento: 100 m.
  *
- *              Resolución de 100 m (no 30 m como el resto del pipeline):
- *              05B calcula el tamaño de cada parche con connectedPixelCount(),
- *              que cuenta píxeles conectados, no hectáreas. A 100 m de
- *              resolución, 1 píxel = 100m × 100m = 10.000 m² = 1 hectárea,
- *              lo que permite a 05C/05D comparar tamaños de parche en
- *              hectáreas comparando directamente el conteo de píxeles
- *              (gte(1000) = parche de 1.000 ha o más), sin conversión de
- *              unidades.
+ *              Se usa 100 m porque a esa resolución 1 píxel = 1 ha, y el
+ *              conteo de píxeles conectados (05B) equivale al área del parche
+ *              en hectáreas.
  *
  * Entradas (GEE):
- *   DEGRADACION/.../BETA/PROCESS/native_mask/nativeMask_col3_v1
+ *   DEGRADACION/.../BETA/nativeMask_col1_v1
  *     (asset multibanda de 02A, banda classification_YYYY, binario 1/0, 30 m)
  *
  * Salidas (GEE):
@@ -31,7 +26,7 @@
 // ============================================================
 
 var collectionId = 1;   // colección de MapBiomas Colombia (insumo LULC/nativo)
-var version_out  = 1;
+var version_out  = 2;
 
 var PROCESS_ROOT = 'projects/mapbiomas-colombia/assets/DEGRADACION/COLECCION1/BETA/PROCESS/';
 
@@ -43,14 +38,16 @@ var years_list = [
   2000, 2001, 2002, 2003, 2004, 2005, 2006,
   2007, 2008, 2009, 2010, 2011, 2012, 2013,
   2014, 2015, 2016, 2017, 2018, 2019, 2020,
-  2021, 2022, 2023, 2024
+  2021, 2022, 2023, 2024, 2025
 ];
 
 // ============================================================
 // CARGA DEL INSUMO — máscara nativa nacional de 02A
 // ============================================================
 
-var nativeMask = ee.Image(PROCESS_ROOT + '02_native_mask/nativeMask_col3_v1');
+var nativeMask = ee.Image(
+  'projects/mapbiomas-colombia/assets/DEGRADACION/COLECCION1/BETA/nativeMask_col1_v1'
+);
 print('Máscara nativa (30 m, de 02A):', nativeMask);
 
 var colombia = ee.FeatureCollection(
@@ -60,10 +57,7 @@ var colombia = ee.FeatureCollection(
 // ============================================================
 // RE-PROYECCIÓN A 100 M, AÑO POR AÑO
 // ============================================================
-// reproject() fija la resolución de trabajo a 100 m. El remuestreo por
-// defecto de GEE (vecino más cercano) preserva los valores binarios (1/0)
-// de la máscara — un remuestreo bilineal/cúbico introduciría valores
-// intermedios no deseados.
+// Remuestreo por vecino más cercano (default): conserva los valores 1/0
 
 var naturalMask100m = ee.Image([]);
 

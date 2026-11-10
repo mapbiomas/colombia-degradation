@@ -25,22 +25,18 @@
 // ============================================================
 
 var params = {
-  collectionId: 3,
+  collectionId: 1,
   version_in: 1,   // Versión del asset de 01A_fragmentation_edgeArea_v1.js
   version_out: 1
 };
 
-// Años a procesar — deben ser un subconjunto de los años que existen como
-// bandas (edge_YYYY) en el asset de entrada (los mismos que estaban activos
-// en years_list al correr 01A_fragmentation_edgeArea_v1.js). El primer año
-// de la lista se toma como año base (sin acumulación de edad).
 var years = [
-  // 1985, 1986, 1987, 1988, 1989, 1990,
-  // 1991, 1992, 1993, 1994, 1995, 1996, 1997, 1998,
-  // 1999, 2000, 2001, 2002, 2003, 2004, 2005,
-  // 2006, 2007, 2008, 2009, 2010, 2011, 2012,
-  // 2013, 2014, 2015, 2016, 2017, 2018, 2019,
-  // 2020, 2021, 2022, 2023, 2024
+  1985, 1986, 1987, 1988, 1989, 1990,
+  1991, 1992, 1993, 1994, 1995, 1996, 1997, 1998,
+  1999, 2000, 2001, 2002, 2003, 2004, 2005,
+  2006, 2007, 2008, 2009, 2010, 2011, 2012,
+  2013, 2014, 2015, 2016, 2017, 2018, 2019,
+  2020, 2021, 2022, 2023, 2024, 2025
 ];
 
 var first_year = years[0];

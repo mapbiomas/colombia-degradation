@@ -6,20 +6,18 @@
 #              y lanza la ingesta. Idempotente — omite assets ya existentes.
 #
 # Uso:
-#   docker run --rm -v "$(pwd)":/work degradacion-r-steps 04B_morphology_uploadToGEE.R
-#   docker run --rm -v "$(pwd)":/work degradacion-r-steps 04B_morphology_uploadToGEE.R 30471 1985 1986
+#   Rscript 04B_morphology_uploadToGEE.R
+#   Rscript 04B_morphology_uploadToGEE.R 1985 1986
 #
 # Entradas (GCS, subidas por 04A):
-#   gs://mbcolombia-degradacion/AUXILIARES/DEGRADACION/COL_3/results_04A/RRRR/morphology_YYYY_RRRR.tif
+#   gs://mbcolombia-degradacion/AUXILIARES/DEGRADACION/COL_3/results_04A/COUNTRY/morphology_YYYY.tif
 # Salidas (GEE):
-#   projects/mapbiomas-colombia/assets/DEGRADACION/COLECCION1/BETA/PROCESS/04_morphology/morphology_YYYY_RRRR
+#   projects/mapbiomas-colombia/assets/DEGRADACION/COLECCION1/BETA/PROCESS/04_morphology_col4/morphology_YYYY
 #   (con propiedad year=YYYY para que 04C pueda filtrar con ee.Filter.eq('year', year_i))
 #
 # Autor: mapbiomas-colombia
 # Fecha: 2026-07
 # =============================================================
-
-region_id_default <- 30210
 
 years_list <- c(
   1985
@@ -28,12 +26,11 @@ years_list <- c(
   # 2000,2001,2002,2003,2004,2005,2006,
   # 2007,2008,2009,2010,2011,2012,2013,
   # 2014,2015,2016,2017,2018,2019,2020,
-  # 2021,2022,2023,2024
+  # 2021,2022,2023,2024,2025
 )
 
 args      <- commandArgs(trailingOnly = TRUE)
-region_id <- if (length(args) > 0) args[1] else as.character(region_id_default)
-years     <- if (length(args) > 1) as.integer(args[-1]) else as.integer(years_list)
+years     <- if (length(args) > 0) as.integer(args) else as.integer(years_list)
 
 reticulate::py_require("earthengine-api")
 library(rgee)
@@ -54,9 +51,7 @@ if (file.exists(gcs_key_file)) {
   )
   ee$Initialize(credentials = credentials, project = "mapbiomas-colombia")
   
-  # Autentica GCS con la misma service account. En Docker esto lo cubría
-  # `gcloud auth activate-service-account` en entrypoint.sh — fuera de
-  # Docker no hay ese paso previo, así que se hace aquí directamente.
+  # GCS con la misma service account
   gcs_auth(json_file = gcs_key_file)
 } else {
   ee_Initialize(project = "mapbiomas-colombia")
@@ -68,24 +63,21 @@ if (file.exists(gcs_key_file)) {
 
 tif_dir      <- "./results/04A"
 bucket_name  <- "mbcolombia-degradacion"
-gcs_prefix   <- paste0("AUXILIARES/DEGRADACION/COL_3/results_04A/", region_id)
+gcs_prefix   <- "AUXILIARES/DEGRADACION/COL_3/results_04A/COUNTRY"
 collection_id <- paste0(
   "projects/mapbiomas-colombia/assets/DEGRADACION/",
-  "COLECCION1/BETA/PROCESS/04_morphology"
+  "COLECCION1/BETA/PROCESS/04_morphology_col4"
 )
 manifest_dir <- "./manifests"
 dir.create(manifest_dir, showWarnings = FALSE)
 
 pyr_policy   <- "MODE"
-# 255 = el NoData real que graba r.out.gdal para los pixeles fuera del
-# poligono de la region (ver r.mask, Paso 5). NO usar 0 — 0 es una clase
-# valida de la clasificacion ("Sin vegetacion nativa"), no dato faltante;
-# declarar 0 como nodata hace que GEE oculte ~1/3 del raster.
+# 255 = NoData. No usar 0: es una clase válida ("Sin vegetación nativa").
 nodata_value <- 255
 overwrite    <- TRUE
 batch_size   <- 50
 
-cat("Región:", region_id, "| Años:", paste(years, collapse = " "), "\n")
+cat("País completo | Años:", paste(years, collapse = " "), "\n")
 cat("Colección GEE:", collection_id, "\n\n")
 
 # -------------------------------------------------------------
@@ -96,9 +88,7 @@ asset_exists <- function(asset_id) {
   tryCatch({ ee$data$getAsset(asset_id); TRUE }, error = function(e) FALSE)
 }
 
-# Reemplaza al CLI de gcloud por llamadas nativas de googleCloudStorageR —
-# evita depender de que `gcloud` esté instalado y en PATH (bloqueante para
-# quienes corren el script fuera de Docker sin el SDK instalado).
+# GCS vía googleCloudStorageR (no requiere gcloud en el PATH)
 gcs_bucket_and_object <- function(gcs_uri) {
   parts <- sub("^gs://", "", gcs_uri)
   list(bucket = sub("/.*", "", parts), object = sub("^[^/]+/", "", parts))
@@ -134,7 +124,7 @@ build_manifest <- function(asset_id, uri, year) {
     tilesets         = list(list(sources = list(list(uris = list(uri))))),
     pyramidingPolicy = pyr_policy,
     missingData      = list(values = list(nodata_value)),
-    properties       = list(year = as.integer(year), region_id = as.integer(region_id))
+    properties       = list(year = as.integer(year))
   )
 }
 
@@ -146,7 +136,7 @@ manifest_paths <- c()
 
 for (year in years) {
   
-  tif_name  <- paste0("morphology_", year, "_", region_id, ".tif")
+  tif_name  <- paste0("morphology_", year, ".tif")
   tif_path  <- file.path(tif_dir, tif_name)
   asset_nm  <- tools::file_path_sans_ext(tif_name)
   asset_id  <- paste0(collection_id, "/", asset_nm)
@@ -164,10 +154,8 @@ for (year in years) {
     ee$data$deleteAsset(asset_id)
   }
 
-  # El TIF debe estar en GCS (04A lo sube). Si también existe localmente,
-  # lo sube como respaldo por si 04A no completó la subida. Con
-  # overwrite=TRUE se fuerza a resubir la version local (por si 04A generó
-  # una corrida nueva y GCS todavia tiene la version vieja).
+  # El TIF debe estar en GCS (04A lo sube). Si existe localmente se resube
+  # (con overwrite=TRUE reemplaza la copia de GCS).
   if (overwrite && file.exists(tif_path)) {
     upload_if_needed(tif_path, gcs_uri, force = TRUE)
   } else if (!gcs_exists(gcs_uri)) {
@@ -200,6 +188,11 @@ if (length(manifest_paths) == 0) {
 
 cat("\n== INICIANDO INGESTA ==\n")
 
+if (!asset_exists(collection_id)) {
+  cat("Creando colección:", collection_id, "\n")
+  ee$data$createAsset(list(type = "IMAGE_COLLECTION"), collection_id)
+}
+
 ee_sa_flag <- if (file.exists(gcs_key_file)) {
   paste0("--service_account_file=", normalizePath(gcs_key_file))
 } else ""
@@ -211,7 +204,9 @@ for (i in seq_along(chunks)) {
   for (manifest in chunks[[i]]) {
     cmd <- paste("earthengine", ee_sa_flag,
                  "upload image --manifest", shQuote(manifest))
-    system(paste(cmd, "&"))
+    # Sin "&": en segundo plano R termina antes de que se registren todas
+    # las tareas.
+    system(cmd)
   }
   Sys.sleep(10)
 }

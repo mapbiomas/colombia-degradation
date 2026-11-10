@@ -6,20 +6,18 @@
 #              (r.stats.zonal) usando GRASS GIS. Se ejecuta un
 #              proceso por año, paralelizable con GNU parallel:
 #
-#   parallel -j 12 Rscript 03A_fragmentation_id_size.R ::: $(seq 2000 2024)
+#   parallel -j 12 Rscript 03A_fragmentation_id_size.R ::: $(seq 1985 2025)
 #
 # También acepta varios años en una sola invocación:
 #
 #   Rscript 03A_fragmentation_id_size.R 1985 1986 1987
 #
-# Si se invoca sin argumentos, usa years_list (más abajo) en su lugar — útil
-# para correrlo directo (Docker, RStudio) sin pasar años por línea de comandos.
+# Sin argumentos, usa years_list (más abajo).
 #
 # Entradas:
 #   ./tif/nativeMask-classification_YYYY.tif
-#   Si el archivo no existe localmente, se descarga de GCS (antes lo
-#   pre-descargaba 02D para todos los años; ahora 03A descarga sólo los
-#   años pedidos, vía service account key ./key.json).
+#   Si el archivo no existe localmente, se descarga de GCS con la
+#   service account ./key.json.
 # Salidas:
 #   ./results/fragment_id_YYYY.tif
 #   ./results/fragment_area_YYYY.tif
@@ -30,9 +28,7 @@
 # =============================================================
 
 # ---- Años a procesar ----
-# Sólo se usa si el script se invoca SIN argumentos (ver años por línea de
-# comandos / GNU parallel arriba, que tienen prioridad). Comenta/descomenta
-# los años o rangos que quieras incluir.
+# Se usa solo si el script se invoca sin argumentos.
 years_list <- c(
   1985
   # ,1986,1987,1988,1989,1990,1991,1992,1993,1994,1995,
@@ -40,7 +36,7 @@ years_list <- c(
   # 2000,2001,2002,2003,2004,2005,2006,
   # 2007,2008,2009,2010,2011,2012,2013,
   # 2014,2015,2016,2017,2018,2019,2020,
-  # 2021,2022,2023,2024
+  # 2021,2022,2023,2024,2025
 )
 
 args  <- commandArgs(trailingOnly = TRUE)
@@ -48,10 +44,9 @@ years <- if (length(args) > 0) args else as.character(years_list)
 
 # ---- Qué generar ----
 # c("id", "area") = ambos (default). c("id") o c("area") = sólo uno.
-# El ID de parche siempre se calcula internamente (SUMA_ZONAL lo necesita
-# como base para agrupar el área por parche) — esto sólo controla qué se
-# EXPORTA/sube, y si vale la pena correr los pasos exclusivos de área
-# (MASCARA, AREA_CELDA, SUMA_ZONAL, REMOVER_MASCARA).
+# El ID siempre se calcula (SUMA_ZONAL lo necesita); esto controla qué se
+# exporta y si corren los pasos exclusivos de área (MASCARA, AREA_CELDA,
+# SUMA_ZONAL, REMOVER_MASCARA).
 generate_outputs <- c("id", "area")
 
 if (length(generate_outputs) == 0 || !all(generate_outputs %in% c("id", "area"))) {
@@ -63,23 +58,18 @@ suppressPackageStartupMessages(library(rgrass))
 # -------------------------------------------------------------
 # DESCARGA DE ENTRADA (GCS)
 # -------------------------------------------------------------
-# Antes 02D pre-descargaba TODOS los .tif del bucket sin filtrar por año.
-# Ahora 03A descarga sólo el TIF del año que efectivamente se va a procesar,
-# usando el mismo service account key que 02D usaba en modo 'gcs'.
+# Se descarga sólo el TIF de cada año a procesar.
 
 bucket_name      <- "mbcolombia-degradacion"
 gcs_input_prefix <- "AUXILIARES/DEGRADACION/COL_3/temp"
 gcs_key_file     <- "key.json"
 
-# Subida opcional de resultados a GCS — apagada por defecto. Mismo prefijo
-# combinado (fragment_id y fragment_area juntos) que usa la versión Python
-# en .../COL_3/results — pero en results_r para no mezclar con esos outputs.
+# Subida de resultados a GCS (fragment_id y fragment_area en el mismo prefijo)
 upload_to_gcs     <- TRUE
 gcs_output_prefix <- "AUXILIARES/DEGRADACION/COL_3/results_03A"
 
-# Borra grassdata/COL3_<year> tras exportar (y subir, si aplica) — es sólo
-# la base de datos interna de GRASS, no un resultado. FALSE para conservarla
-# (p.ej. para inspeccionar capas intermedias mientras se depura un año).
+# Borra grassdata/COL3_<year> al terminar (es la base interna de GRASS).
+# FALSE para conservarla y revisar capas intermedias.
 cleanup_grassdata <- TRUE
 
 dir.create("./tif", showWarnings = FALSE, recursive = TRUE)
@@ -143,10 +133,7 @@ process_year <- function(year) {
 
   log_step <- function(step, expr) {
     log_message(paste("----", step, "START ----"))
-    # R difiere los warnings y los imprime todos juntos al final del script,
-    # fuera de cualquier log_message() — por eso no quedaban en el archivo
-    # de log. withCallingHandlers() los intercepta en el momento en que
-    # ocurren (sin abortar el step) para que sí queden escritos.
+    # Captura los warnings en el momento en que ocurren para que queden en el log
     result <- withCallingHandlers(
       tryCatch(
         expr,
@@ -168,9 +155,7 @@ process_year <- function(year) {
 
   year_t0 <- Sys.time()
   on.exit({
-    # Va en on.exit (no al final del cuerpo de la función) para que corra
-    # SIEMPRE, incluso si algo más adelante falla (p.ej. la subida a GCS) —
-    # si no, un error upstream se salta esta limpieza por completo.
+    # on.exit: la limpieza corre aunque falle un paso posterior
     if (cleanup_grassdata && exists("location_path", inherits = FALSE) &&
         dir.exists(location_path)) {
       unlink(location_path, recursive = TRUE)
@@ -197,10 +182,8 @@ process_year <- function(year) {
     if (want_area) output_fragment_area
   )
 
-  # Sólo se salta el cómputo GRASS si ya existe localmente — la subida a GCS
-  # (más abajo) corre independientemente, así ya esté recién calculado o
-  # ya existiera de antes, para no quedar pendiente sólo por haber saltado
-  # el cómputo.
+  # Si los resultados ya existen localmente se salta GRASS; la subida a GCS
+  # corre igual.
   already_done <- all(file.exists(needed_outputs))
 
   if (already_done) {
@@ -441,22 +424,16 @@ process_year <- function(year) {
   } # fin de `if (!already_done)`
 
   # -------------------------------------------------------------
-  # 11B SUBIR A GCS (opcional — corre siempre que upload_to_gcs=TRUE, ya se
-  # haya calculado recién o ya existiera localmente de antes. Requiere
-  # permiso de escritura en el service account, Storage Object Viewer no
-  # alcanza)
+  # 11B SUBIR A GCS (si upload_to_gcs=TRUE; la service account necesita
+  # permiso de escritura)
   # -------------------------------------------------------------
 
   if (upload_to_gcs) {
     log_step("SUBIR_GCS", {
 
-      # Cada archivo en su propio tryCatch — si uno falla, queda claro cuál
-      # fue y no impide intentar el otro. type="image/tiff" explícito para
-      # no depender de que gcs_upload() lo autodetecte. Si el objeto ya
-      # existe se borra antes de subir: confirmado que sobrescribir en el
-      # mismo nombre rompe la subida resumable de gcs_upload() (el intento
-      # de "resume" falla con "Couldn't get upload status"); subir sobre un
-      # nombre nuevo/vacío sí funciona.
+      # Cada archivo en su propio tryCatch. Si el objeto ya existe se borra
+      # antes de subir: sobrescribir rompe la subida resumable de gcs_upload()
+      # ("Couldn't get upload status").
       upload_one <- function(path) {
         object_name <- paste0(gcs_output_prefix, "/", basename(path))
         tryCatch({

@@ -4,7 +4,7 @@
  *              asset multi-banda. Cada banda es el mosaico nacional de un año.
  *
  * Entradas (GEE — ingestadas por 04B):
- *   DEGRADACION/.../BETA/PROCESS/04_morphology/  → morphology_YYYY_RRRR por región/año
+ *   DEGRADACION/.../BETA/PROCESS/04_morphology_col4/  → morphology_YYYY (país completo)
  *
  * Valores de banda (clases MSPA):
  *   0 = Sin vegetación nativa (fondo)
@@ -17,7 +17,7 @@
  *
  * Salidas (GEE):
  *   DEGRADACION/.../BETA/PROCESS/public/degradation_morphology_col{N}_v{V}
- *     → ee.Image multi-banda: morphology_1985 … morphology_2024 (uint8)
+ *     → ee.Image multi-banda: morphology_1985 … morphology_2025 (uint8)
  *
  * Autor original: dhemerson.costa@ipam.org.br
  * Adaptación Colombia: mapbiomas-colombia
@@ -29,7 +29,7 @@
 // ============================================================
 
 var collectionId = 1;
-var version      = 1;
+var version      = 2;
 
 // ============================================================
 // CARGA DE COLECCIONES
@@ -39,30 +39,31 @@ var paths_directory = require('users/kahuertas/mapbiomas-colombia:mapbiomas-colo
 var paths_functions = require('users/kahuertas/mapbiomas-colombia:mapbiomas-colombia/collection-4/modules/CollectionFunctions.js');
 var palette_lulc    = require('users/kahuertas/mapbiomas-colombia:mapbiomas-colombia/collection-4/modules/Palettes.js').get('colombiaCol4');
 
-var classificationCol3 = ee.Image(paths_directory.integrate_col3);
+var classificationCol4 = ee.Image('projects/mapbiomas-colombia/assets/LULC/COLECCION4/INTEGRACION/COLOMBIA-1');
 var mosaics            = paths_functions.getMosaic();
 
-var native_mask = ee.ImageCollection(
-  'projects/mapbiomas-colombia/assets/DEGRADACION/COLECCION1/BETA/PROCESS/02_native_mask'
-).mosaic();
+var native_mask = ee.Image(
+  'projects/mapbiomas-colombia/assets/DEGRADACION/COLECCION1/BETA/nativeMask_col1_v1'
+);
 
 var morphologyCollection = ee.ImageCollection(
-  'projects/mapbiomas-colombia/assets/DEGRADACION/COLECCION1/BETA/PROCESS/04_morphology'
+  'projects/mapbiomas-colombia/assets/DEGRADACION/COLECCION1/BETA/PROCESS/04_morphology_col4'
 );
 
 print('Total de imágenes en colección morfología:', morphologyCollection.size());
+print(morphologyCollection);
 
 // ============================================================
 // AÑOS A PROCESAR
 // ============================================================
 
 var years_list = [
-  1985, 1986, 1987, 1988, 1989, 1990, 1991, 1992, 1993, 1994, 1995,
-  1996, 1997, 1998, 1999,
-  2000, 2001, 2002, 2003, 2004, 2005, 2006,
-  2007, 2008, 2009, 2010, 2011, 2012, 2013,
-  2014, 2015, 2016, 2017, 2018, 2019, 2020,
-  2021, 2022, 2023, 2024
+  1985, 1986, 1987, 1988, 1989, 1990, 1991,
+  1992, 1993, 1994, 1995, 1996, 1997, 1998,
+  1999, 2000, 2001, 2002, 2003, 2004, 2005,
+  2006, 2007, 2008, 2009, 2010, 2011, 2012,
+  2013, 2014, 2015, 2016, 2017, 2018, 2019,
+  2020, 2021, 2022, 2023, 2024, 2025
 ];
 
 // ============================================================
@@ -73,12 +74,13 @@ var recipeMorphology = ee.Image([]);
 
 years_list.forEach(function(year_i) {
 
+  // Imagen del año por system:index
   var year_img = morphologyCollection
-    .filter(ee.Filter.eq('year', year_i))
+    .filter(ee.Filter.eq('system:index', 'morphology_' + year_i))
     .mosaic()
     .rename('morphology_' + year_i);
-
-  // 0 = fondo, 255 = artefacto de borde entre regiones
+  
+  // 0 = fondo, 255 = nodata
   year_img = year_img.updateMask(year_img.neq(0).and(year_img.neq(255)));
 
   recipeMorphology = recipeMorphology.addBands(year_img);
@@ -114,7 +116,7 @@ function updateMap(yearStr) {
 
   // Integrado (clasificación de cobertura)
   Map.addLayer(
-    classificationCol3.select(classBand),
+    classificationCol4.select(classBand),
     { min: 0, max: palette_lulc.length - 1, palette: palette_lulc },
     'Integrado ' + yearStr,
     false
@@ -124,9 +126,9 @@ function updateMap(yearStr) {
   var native_mask_yr = native_mask.select(classBand);
   Map.addLayer(native_mask_yr, { palette: ['445D07'] }, 'Máscara natural ' + yearStr, false);
 
-  // Morfología: mosaico de todas las regiones del año
+  // Morfología: mosaico del año (filtrado por system:index)
   var morph_yr = morphologyCollection
-    .filter(ee.Filter.eq('year', year))
+    .filter(ee.Filter.eq('system:index', 'morphology_' + yearStr))
     .mosaic();
   morph_yr = morph_yr.updateMask(morph_yr.neq(0).and(morph_yr.neq(255)));
   Map.addLayer(morph_yr, mspa_vis, 'Morfología integrada ' + yearStr, true);
@@ -134,12 +136,12 @@ function updateMap(yearStr) {
 
 // -- Leyenda MSPA --
 var mspa_classes = [
-  { label: '1 — Núcleo',          color: '#1A9650' },
-  { label: '2 — Borde',           color: '#99D3B4' },
-  { label: '3 — Corredor',        color: '#44AAB1' },
-  { label: '4 — Rama',            color: '#FFC941' },
-  { label: '5 — Piedra de paso',  color: '#FFADCE' },
-  { label: '6 — Perforación',     color: '#A9DAE6' }
+  { label: '1 — Núcleo',         color: '#1A9650' },
+  { label: '2 — Borde',          color: '#99D3B4' },
+  { label: '3 — Corredor',       color: '#44AAB1' },
+  { label: '4 — Rama',           color: '#FFC941' },
+  { label: '5 — Piedra de paso', color: '#FFADCE' },
+  { label: '6 — Perforación',    color: '#A9DAE6' }
 ];
 
 var legend = ui.Panel({
@@ -173,7 +175,7 @@ mspa_classes.forEach(function(cls) {
 
 // -- Dropdown de año --
 var availableYears = [];
-for (var y = 1985; y <= 2024; y++) availableYears.push(y.toString());
+for (var y = 1985; y <= 2025; y++) availableYears.push(y.toString());
 
 var selectYear = ui.Select({
   items:       availableYears,

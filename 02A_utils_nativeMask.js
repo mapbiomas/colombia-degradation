@@ -7,13 +7,13 @@
  *              fragmentan la vegetación. Se utiliza como insumo para el cálculo
  *              de métricas de paisaje (LSMetrics) en los pasos posteriores
  *              de fragmentación (patch size, morphology, isolation).
- *              Utiliza la colección 3 de MapBiomas Colombia.
+ *              Utiliza la colección 4 de MapBiomas Colombia.
  *
  * Entradas (GEE):
- *   LULC: projects/mapbiomas-colombia/assets/LULC/COLECCION3/INTEGRACION/COLOMBIA-1
+ *   LULC: projects/mapbiomas-colombia/assets/LULC/COLECCION4/INTEGRACION/COLOMBIA-1
  *
  * Salidas (GEE):
- *   DEGRADACION/.../BETA/PROCESS/native_mask/nativeMask_col3_v1
+ *   DEGRADACION/.../BETA/nativeMask_col1_v1
  *     → ee.Image multi-banda: classification_YYYY (binario 1/0)
  *
  * Autor original: dhemerson.costa@ipam.org.br / mrosa@arcplan.com.br
@@ -26,31 +26,30 @@
 // ============================================================
 
 var params = {
-  collectionId: 3,  // Colección de MapBiomas Colombia
+  collectionId: 1,
   version: 1,       // Versión del output
 
   // Clases de vegetación nativa por región
   // 3 (bosque), 5 (manglar), 6 (bosque inundable), 11 (humedal), 12 (pastizal), 49, 50
   native_classes: {
-    'Amazonia':         [3, 5, 6, 49, 11, 50],
-    'Andes':            [3, 5, 6, 49, 11, 50],
+    'Amazonia':         [3, 5, 6, 12],
+    'Andes':            [3, 5, 6, 81, 82],
     'Caribe':           [3, 5, 6, 49, 11, 50],
     'Caribe Insular':   [3, 5, 6, 49, 11, 50],
-    'Orinoquia':        [3, 5, 6, 49, 11, 12, 50],
-    'Pacifico':         [3, 5, 6, 49, 11, 50],
-    'Pacifico insular': [3, 5, 6, 49, 11, 50]
+    'Orinoquia':        [3, 5, 6, 12],
+    'Pacifico':         [3, 5, 6],
+    'Pacifico insular': [3, 5, 6]
   },
-
   // Clases ignoradas: no fragmentan la vegetación nativa
   // 13 (otras no forestales), 29 (afloramiento rocoso), 32 (planicie salina), 33 (agua)
   ignore_classes: {
-    'Amazonia':         [13, 29, 32, 33],
-    'Andes':            [13, 29, 32, 33],
-    'Caribe':           [13, 29, 32, 33],
-    'Caribe Insular':   [13, 29, 32, 33],
-    'Orinoquia':        [13, 29, 32, 33],
-    'Pacifico':         [13, 29, 32, 33],
-    'Pacifico insular': [13, 29, 32, 33]
+    'Amazonia':         [11, 13, 29, 32],
+    'Andes':            [11, 13, 29, 32],
+    'Caribe':           [11, 13, 29, 32],
+    'Caribe Insular':   [11, 13, 29, 32],
+    'Orinoquia':        [11, 13, 29, 32],
+    'Pacifico':         [11, 13, 29, 32],
+    'Pacifico insular': [11, 13, 29, 32]
   }
 };
 
@@ -117,7 +116,7 @@ years_list.forEach(function(year_j) {
   var recipe_year = ee.Image(0);
 
   // Cargar clasificación de cobertura del año
-  var collection = ee.Image('projects/mapbiomas-colombia/assets/LULC/COLECCION3/INTEGRACION/COLOMBIA-1')
+  var collection = ee.Image('projects/mapbiomas-colombia/assets/LULC/COLECCION4/INTEGRACION/COLOMBIA-1')
     .select('classification_' + year_j);
 
   // Para cada región, generar máscara de vegetación nativa + clases ignoradas
@@ -161,7 +160,7 @@ Map.addLayer(recipe.select('classification_2024').randomVisualizer(), {}, '2024'
 Export.image.toAsset({
   image: recipe,
   description: 'nativeMask_col' + collectionId + '_v' + version,
-  assetId: 'projects/mapbiomas-colombia/assets/DEGRADACION/COLECCION1/BETA/PROCESS/native_mask/' +
+  assetId: 'projects/mapbiomas-colombia/assets/DEGRADACION/COLECCION1/BETA/' +
            'nativeMask_col' + collectionId + '_v' + version,
   region: colombia,
   scale: 30,

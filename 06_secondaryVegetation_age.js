@@ -12,7 +12,7 @@
  *          classification_YYYY por año; clases 3 y 5 = vegetación
  *          secundaria dentro de este asset dedicado — ver secondary_classes
  *          abajo)
- *   LULC: projects/mapbiomas-colombia/assets/LULC/COLECCION3/INTEGRACION/COLOMBIA-1
+ *   LULC: projects/mapbiomas-colombia/assets/LULC/COLECCION4/INTEGRACION/COLOMBIA-1
  *         (para el cruce final edad + clase)
  *
  * Salidas (GEE):
@@ -30,24 +30,21 @@
 
 var asset = 'projects/mapbiomas-colombia/assets/DEFORESTATION/deforestation-secondary-vegetation-ft';
 
-// Códigos de clase que identifican "vegetación secundaria" DENTRO de este
-// asset dedicado (no son necesariamente los mismos códigos que usa la
-// clasificación LULC general) — 3 y 5.
+// Clases de vegetación secundaria dentro de este asset (no coinciden con los códigos LULC)
 var secondary_classes = [3, 5];
 
 var collectionId = 1;   // versión del producto de degradación (no la colección LULC)
-var version      = 1;
+var version      = 2;
 
 var bandPrefix = 'classification_';
 
-// Empieza en 1987 (no 1985): el producto de transición necesita un par de
-// años de historia previa para detectar el evento de conversión.
+// Empieza en 1987: el producto de transición necesita años previos
 var years = [
   1987, 1988, 1989, 1990, 1991, 1992,
   1993, 1994, 1995, 1996, 1997, 1998, 1999, 2000,
   2001, 2002, 2003, 2004, 2005, 2006, 2007, 2008,
   2009, 2010, 2011, 2012, 2013, 2014, 2015, 2016,
-  2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024
+  2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024, 2025
 ];
 
 var PROCESS_ROOT = 'projects/mapbiomas-colombia/assets/DEGRADACION/COLECCION1/BETA/PROCESS/';
@@ -71,8 +68,7 @@ print('Máscara de vegetación secundaria (binaria):', image);
 // ============================================================
 // EDAD DE CLASE — acumulación vía ee.List.iterate()
 // ============================================================
-// Multiplicar (edad_anterior + 1) por la máscara binaria del año actual
-// reinicia la edad a 0 automáticamente donde la máscara vale 0.
+// (edad_anterior + 1) × máscara del año: la edad vuelve a 0 donde la máscara vale 0
 
 var getClassAge = function (img, targetClass, years_, bandPrefix_) {
 
@@ -114,8 +110,7 @@ var targetClass = 1;   // clase objetivo dentro de la máscara ya binarizada
 
 var ages = getClassAge(image, targetClass, years, bandPrefix).selfMask();
 
-// Excluir píxeles "vegetación secundaria" en TODO el período: indica error
-// de clasificación, no una serie real de regeneración.
+// Se excluyen los píxeles secundarios en todo el período (error de clasificación)
 var lastYear = years[years.length - 1];
 ages = ages.updateMask(ages.select('age_' + lastYear).neq(years.length));
 
@@ -129,8 +124,7 @@ Map.addLayer(ages.select('age_' + lastYear), {
 // ============================================================
 // CRUCE CON LA CLASIFICACIÓN LULC (edad × 100 + clase)
 // ============================================================
-// Codifica edad y clase LULC en un solo entero (edad*100 + clase) para no
-// exportar dos bandas paralelas por año.
+// Un solo entero por año: edad*100 + clase
 
 var recipe = ee.Image([]);
 
@@ -139,7 +133,7 @@ years.forEach(function (year) {
   var age_i = ages.select('age_' + year);
 
   var lulc_i = ee.Image(
-    'projects/mapbiomas-colombia/assets/LULC/COLECCION3/INTEGRACION/COLOMBIA-1'
+    'projects/mapbiomas-colombia/assets/LULC/COLECCION4/INTEGRACION/COLOMBIA-1'
   ).select('classification_' + year).updateMask(age_i);
 
   var result_i = age_i.multiply(100).selfMask()

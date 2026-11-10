@@ -12,7 +12,7 @@
  *                'drive' → Google Drive         (útil para pruebas / sin bucket)
  *
  * Entradas (GEE):
- *   DEGRADACION/.../BETA/PROCESS/02_native_mask/nativeMask_col3_v1 (de 02A)
+ *   DEGRADACION/.../BETA/nativeMask_col1_v1 (de 02A)
  *
  * Salidas (GCS o Drive):
  *   temp/nativeMask-classification_YYYY.tif (1 GeoTIFF por año)
@@ -27,8 +27,8 @@
 // ============================================================
 
 // Asset de entrada: máscara nativa generada en 02A
-var address = 'projects/mapbiomas-colombia/assets/DEGRADACION/COLECCION1/BETA/PROCESS/02_native_mask/' +
-              'nativeMask_col3_v1';
+var address = 'projects/mapbiomas-colombia/assets/DEGRADACION/COLECCION1/BETA/' +
+              'nativeMask_col1_v1';
 
 // Destino de exportación: 'gcs' o 'drive'
 var exportTarget = 'gcs';

@@ -12,8 +12,8 @@
  *
  *
  * Entradas (GEE — de 05C):
- *   05_isolation/natural_mask_maior{1000,500,100}ha_85_24_col{N}_v{V}
- *   05_isolation/distanceToNatural_maior{1000,500,100}ha_85_24_col{N}_v{V}
+ *   05_isolation/natural_mask_maior{1000,500,100}ha_85_25_col{N}_v{V}
+ *   05_isolation/distanceToNatural_maior{1000,500,100}ha_85_25_col{N}_v{V}
  *   (también reutiliza natural_mask_100m_col{N}_v{V}_conn de 05B, para volver
  *    a derivar los fragmentos pequeños en los umbrales de 25/50/100 ha)
  *
@@ -40,16 +40,16 @@
 
 var collectionId = 1;   // versión del producto de degradación (no la colección LULC)
 var collectionId_in = 1; // collectionId usado por 05A/05B/05C al nombrar sus assets
-var version       = 1;
+var version       = 2;
 
 var PROCESS_ROOT = 'projects/mapbiomas-colombia/assets/DEGRADACION/COLECCION1/BETA/PROCESS/';
-var suffix_in     = '85_24_col' + collectionId_in + '_v' + version;
+var suffix_in     = '85_25_col' + collectionId_in + '_v' + version;
 
 var years = [
   '1985', '1986', '1987', '1988', '1989', '1990', '1991', '1992', '1993', '1994',
   '1995', '1996', '1997', '1998', '1999', '2000', '2001', '2002', '2003', '2004',
   '2005', '2006', '2007', '2008', '2009', '2010', '2011', '2012', '2013', '2014',
-  '2015', '2016', '2017', '2018', '2019', '2020', '2021', '2022', '2023', '2024'
+  '2015', '2016', '2017', '2018', '2019', '2020', '2021', '2022', '2023', '2024', '2025'
 ];
 
 // ============================================================

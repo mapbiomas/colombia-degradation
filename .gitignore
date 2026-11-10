@@ -26,3 +26,23 @@ PIPELINE.md
 
 # Docker build log
 docker/build.log
+
+# 04A versión por regiones
+04A_fragmentation_morphology_regiones.R
+
+# Scripts de áreas
+getAreas.js
+getAreas_territories.js
+
+# 01A v2
+01A_fragmentation_edgeArea_v2.js
+
+# Resultados, logs y utilidades locales
+stats/
+run_*.log
+leyendas.md
+reference_areas.js
+vis_results.js
+scripts/report_04A_status.sh
+scripts/run_morph.sh
+scripts/

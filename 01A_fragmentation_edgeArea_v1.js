@@ -12,7 +12,7 @@
  *              script original de Brasil (01a_fragmentation_edgeArea.js).
  *
  * Entradas (GEE):
- *   LULC: projects/mapbiomas-colombia/assets/LULC/COLECCION3/INTEGRACION/COLOMBIA-1
+ *   LULC: projects/mapbiomas-colombia/assets/LULC/COLECCION4/INTEGRACION/COLOMBIA-1
  *   Vector de regiones: DATOS_AUXILIARES/.../regiones_class_macro (id_bioma)
  *
  * Salidas (GEE):
@@ -30,7 +30,7 @@
 // ============================================================
 
 var params = {
-  collectionId: 3,   // Colección de MapBiomas Colombia
+  collectionId: 1,
   version: 1,         // Versión del output
 
   // Distancia euclidiana del kernel (m) y límite del efecto de borde (m)
@@ -80,7 +80,7 @@ var years_list = [
   2006, 2007, 2008, 2009, 2010, 2011, 2012,
   2013, 2014, 2015, 2016, 2017, 2018, 2019,
   2020, 2021, 2022, 2023, 
-  2024
+  2024, 2025
 ];
 
 // Años para los que se cargan las capas de QA (mosaicos, paleta,
@@ -171,7 +171,7 @@ years_list.forEach(function (year_j) {
   var edge_degrad_year = ee.Image(0);
 
   // Cargar la colección de cobertura terrestre del año
-  var collection = ee.Image('projects/mapbiomas-colombia/assets/LULC/COLECCION3/INTEGRACION/COLOMBIA-1')
+  var collection = ee.Image('projects/mapbiomas-colombia/assets/LULC/COLECCION4/INTEGRACION/COLOMBIA-1')
     .select('classification_' + year_j);
 
   // Para cada bioma, aplicar sus clases nativas/ignoradas específicas
