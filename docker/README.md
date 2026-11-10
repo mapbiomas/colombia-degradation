@@ -28,7 +28,7 @@ reconstruir la imagen.
 
 ## 1. Service account (una vez)
 
-1. `console.cloud.google.com` → proyecto `cloud-ee-lmedinaj`
+1. `console.cloud.google.com` → el proyecto de GCS
 2. IAM & Admin → Service Accounts → Create Service Account
 3. Cloud Storage → Buckets → `mbcolombia-degradacion` → Permissions →
    Grant Access → la cuenta de servicio → rol **Storage Object Admin**

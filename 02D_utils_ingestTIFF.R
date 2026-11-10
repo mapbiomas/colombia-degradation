@@ -43,7 +43,7 @@ drive_folder_name <- 'mapbiomas-colombia-degradacion'  # carpeta raíz en Drive
 drive_subfolder   <- 'mosaicos/nativeMask'             # subcarpeta con los mosaicos (de 02C)
 
 # --- Google Cloud Storage ---
-bucket_name  <- 'mbcolombia-degradacion'               # bucket GCS proyecto cloud-ee-lmedinaj
+bucket_name  <- 'mbcolombia-degradacion'
 gcs_prefix   <- 'AUXILIARES/DEGRADACION/COL_3/temp'
 gcs_key_file <- 'key.json'                             # archivo de credenciales GCS
 

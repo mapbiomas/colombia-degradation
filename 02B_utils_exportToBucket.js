@@ -34,7 +34,7 @@ var address = 'projects/mapbiomas-colombia/assets/DEGRADACION/COLECCION1/BETA/' 
 var exportTarget = 'gcs';
 
 // --- Google Cloud Storage ---
-var bucket_name    = 'mbcolombia-degradacion';               // bucket GCS del proyecto cloud-ee-lmedinaj
+var bucket_name    = 'mbcolombia-degradacion';
 var bucket_address = 'AUXILIARES/DEGRADACION/COL_3/temp/';  // Ruta dentro del bucket
 
 // --- Google Drive ---

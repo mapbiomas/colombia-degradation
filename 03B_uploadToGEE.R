@@ -58,7 +58,7 @@ if (file.exists(gcs_key_file)) {
 # -------------------------------------------------------------
 
 tif_dir      <- "./results/03A"
-bucket_name  <- "mbcolombia-degradacion"       # bucket GCS proyecto cloud-ee-lmedinaj
+bucket_name  <- "mbcolombia-degradacion"
 manifest_dir <- "./manifests"
 dir.create(manifest_dir, showWarnings = FALSE)
 
