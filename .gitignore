@@ -36,6 +36,7 @@ getAreas_territories.js
 
 # 01A v2
 01A_fragmentation_edgeArea_v2.js
+01B_fragmentation_edgeAge_v2.js
 
 # Resultados, logs y utilidades locales
 stats/
