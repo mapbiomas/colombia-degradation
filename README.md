@@ -132,7 +132,7 @@ output asset of the previous one. Final outputs:
 06_secondaryVegetation_age.js
 ```
 `asset` points to `DEFORESTATION/deforestation-secondary-vegetation-ft` and
-`secondary_classes = [3, 5]`. That asset currently ends in 2024.
+`secondary_classes = [3, 5]`. The script runs for 1987–2025.
 
 ---
 

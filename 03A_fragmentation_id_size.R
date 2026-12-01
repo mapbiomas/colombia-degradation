@@ -3,10 +3,12 @@
 # Nombre: 03A_fragmentation_id_size.R
 # Descripción: Calcula el ID único de cada parche de vegetación
 #              nativa (r.clump) y su área total en hectáreas
-#              (r.stats.zonal) usando GRASS GIS. Se ejecuta un
-#              proceso por año, paralelizable con GNU parallel:
+#              (r.stats.zonal) usando GRASS GIS sobre el raster nacional
+#              completo. Se ejecuta un proceso por año, paralelizable con
+#              GNU parallel. Cada año usa mucho disco y memoria; subir -j
+#              solo si hay espacio:
 #
-#   parallel -j 12 Rscript 03A_fragmentation_id_size.R ::: $(seq 1985 2025)
+#   parallel -j 2 Rscript 03A_fragmentation_id_size.R ::: $(seq 1985 2025)
 #
 # También acepta varios años en una sola invocación:
 #
@@ -19,8 +21,8 @@
 #   Si el archivo no existe localmente, se descarga de GCS con la
 #   service account ./key.json.
 # Salidas:
-#   ./results/fragment_id_YYYY.tif
-#   ./results/fragment_area_YYYY.tif
+#   ./results/03A/fragment_id_YYYY.tif
+#   ./results/03A/fragment_area_YYYY.tif
 #
 # Autor original: dhemerson.costa@ipam.org.br
 # Adaptación Colombia: mapbiomas-colombia
@@ -30,13 +32,12 @@
 # ---- Años a procesar ----
 # Se usa solo si el script se invoca sin argumentos.
 years_list <- c(
-  1985
-  # ,1986,1987,1988,1989,1990,1991,1992,1993,1994,1995,
-  # 1996,1997,1998,1999,
-  # 2000,2001,2002,2003,2004,2005,2006,
-  # 2007,2008,2009,2010,2011,2012,2013,
-  # 2014,2015,2016,2017,2018,2019,2020,
-  # 2021,2022,2023,2024,2025
+  1985,1986,1987,1988,1989,1990,1991,1992,1993,1994,1995,
+  1996,1997,1998,1999,
+  2000,2001,2002,2003,2004,2005,2006,
+  2007,2008,2009,2010,2011,2012,2013,
+  2014,2015,2016,2017,2018,2019,2020,
+  2021,2022,2023,2024,2025
 )
 
 args  <- commandArgs(trailingOnly = TRUE)

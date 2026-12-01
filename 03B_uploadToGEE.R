@@ -6,8 +6,8 @@
 #              GCS o en GEE (idempotente).
 #
 # Entradas:
-#   ./results/fragment_id_YYYY.tif    (de 03A)
-#   ./results/fragment_area_YYYY.tif  (de 03A)
+#   ./results/03A/fragment_id_YYYY.tif    (de 03A)
+#   ./results/03A/fragment_area_YYYY.tif  (de 03A)
 # Salidas (GEE):
 #   projects/mapbiomas-colombia/assets/DEGRADACION/COLECCION1/
 #     BETA/PROCESS/03_patch-id_col4/fragment_id_YYYY
